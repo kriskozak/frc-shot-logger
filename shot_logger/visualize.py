@@ -169,11 +169,33 @@ def plot_match(
         ax_shots.set_xlim(0, max_time)
         ax_shots.grid(axis="x", alpha=0.3)
 
-        # --- Firing rate (per category group) ---
+        # --- Per-category shot count annotations ---
         cat_starts = [cr["start_frame"] for cr in cat_ranges] if cat_ranges else []
 
         def _cat_index(fn: int) -> int:
             return bisect.bisect_right(cat_starts, fn) - 1
+
+        if cat_ranges:
+            for ci, cr in enumerate(cat_ranges):
+                cat_start_f = cr["start_frame"]
+                cat_end_f = cat_ranges[ci + 1]["start_frame"] if ci + 1 < len(cat_ranges) else max_frame + int(fps * 2)
+                cat_total = sum(
+                    d for fn_i, d in zip(frame_nums, deltas)
+                    if cat_start_f <= fn_i < cat_end_f
+                )
+                if cat_total == 0:
+                    continue
+                cat_start_t = (cat_start_f - min_frame) / fps
+                cat_end_t = (cat_end_f - min_frame) / fps
+                mid_t = (cat_start_t + cat_end_t) / 2
+                y_max = ax_shots.get_ylim()[1]
+                ax_shots.annotate(
+                    f"{cat_total}",
+                    xy=(mid_t, y_max * 0.85),
+                    ha="center", va="center", fontsize=8, fontweight="bold",
+                    color=bar_color, alpha=0.7,
+                    bbox=dict(boxstyle="round,pad=0.2", fc="white", ec=bar_color, alpha=0.6),
+                )
 
         # Group shots by category range index, plot each group as a separate line
         for _cat_idx, group in groupby(
