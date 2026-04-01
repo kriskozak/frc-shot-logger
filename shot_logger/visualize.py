@@ -192,9 +192,9 @@ def plot_match(
                 ax_shots.annotate(
                     f"{cat_total}",
                     xy=(mid_t, y_max * 0.85),
-                    ha="center", va="center", fontsize=8, fontweight="bold",
-                    color=bar_color, alpha=0.7,
-                    bbox=dict(boxstyle="round,pad=0.2", fc="white", ec=bar_color, alpha=0.6),
+                    ha="center", va="center", fontsize=11, fontweight="bold",
+                    color="white",
+                    bbox=dict(boxstyle="round,pad=0.3", fc=bar_color, ec="black", alpha=0.85, linewidth=1.5),
                 )
 
         # Group shots by category range index, plot each group as a separate line
