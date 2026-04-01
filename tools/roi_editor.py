@@ -59,8 +59,8 @@ def init_regions():
     # Current values from overlay_reader.py
     regions_px[1] = frac_to_px(0.447, 0.502, 0.078, 0.124)
     regions_px[2] = frac_to_px(0.447, 0.502, 0.078, 0.124)
-    regions_px[3] = frac_to_px(0.348, 0.405, 0.145, 0.222)
-    regions_px[4] = frac_to_px(0.591, 0.650, 0.145, 0.221)
+    regions_px[3] = frac_to_px(0.336, 0.422, 0.149, 0.225)
+    regions_px[4] = frac_to_px(0.581, 0.665, 0.147, 0.228)
 
 
 def draw_overlay():

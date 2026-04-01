@@ -26,9 +26,9 @@ INDICATOR_NARROW = (0.475, 0.518, 0.070, 0.134)
 # Wider region for OCR of "X/6" text (needs full text width)
 INDICATOR_OCR = (0.447, 0.502, 0.078, 0.124)
 # Blue total score (white text on blue bg)
-BLUE_SCORE_REGION = (0.348, 0.405, 0.145, 0.222)
+BLUE_SCORE_REGION = (0.336, 0.422, 0.149, 0.225)
 # Red total score (white text on red bg)
-RED_SCORE_REGION = (0.591, 0.650, 0.145, 0.221)
+RED_SCORE_REGION = (0.581, 0.665, 0.147, 0.228)
 
 SEGMENT_MAP = {
     1: "transition",
