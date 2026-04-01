@@ -497,52 +497,81 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "TBA Error", f"Failed to fetch match:\n{e}")
             return
 
-        # Try to get video
+        # Prompt for video download with time range support
         if info.video_url:
-            reply = QMessageBox.question(
-                self, "Download Video?",
-                f"Found video for {match_key}:\n{info.video_url}\n\nDownload it?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            )
-            if reply == QMessageBox.StandardButton.Yes:
-                output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "downloads")
-                progress = QProgressDialog("Downloading video...", None, 0, 0, self)
-                progress.setWindowModality(Qt.WindowModality.WindowModal)
-                progress.setMinimumDuration(0)
-                progress.show()
-
-                self._tba_pending_info = info
-                self._download_thread = DownloadThread(info.video_url, output_dir)
-                self._download_thread.finished.connect(
-                    lambda path: self._on_tba_download_done(path, info, progress)
-                )
-                self._download_thread.error.connect(lambda msg: self._on_download_error(msg, progress))
-                self._download_thread.start()
-                return
+            title = "Download Video"
+            header = f"Found video for {match_key}:"
+            default_url = info.video_url
         else:
-            # No video — prompt for URL
-            url, ok = QInputDialog.getText(
-                self, "No Video Found",
-                f"No video linked on TBA for {match_key}.\nEnter a YouTube URL:",
-            )
-            if ok and url.strip():
-                output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "downloads")
-                progress = QProgressDialog("Downloading video...", None, 0, 0, self)
-                progress.setWindowModality(Qt.WindowModality.WindowModal)
-                progress.setMinimumDuration(0)
-                progress.show()
+            title = "No Video Found"
+            header = f"No video linked on TBA for {match_key}.\nEnter a YouTube URL:"
+            default_url = ""
 
-                self._tba_pending_info = info
-                self._download_thread = DownloadThread(url.strip(), output_dir)
-                self._download_thread.finished.connect(
-                    lambda path: self._on_tba_download_done(path, info, progress)
-                )
-                self._download_thread.error.connect(lambda msg: self._on_download_error(msg, progress))
-                self._download_thread.start()
-                return
+        result = self._prompt_video_download(title, header, default_url)
+        if result:
+            url, start_time, end_time = result
+            output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "downloads")
+            progress = QProgressDialog("Downloading video...", None, 0, 0, self)
+            progress.setWindowModality(Qt.WindowModality.WindowModal)
+            progress.setMinimumDuration(0)
+            progress.show()
+
+            self._tba_pending_info = info
+            self._download_thread = DownloadThread(url, output_dir, start_time, end_time)
+            self._download_thread.finished.connect(
+                lambda path: self._on_tba_download_done(path, info, progress)
+            )
+            self._download_thread.error.connect(lambda msg: self._on_download_error(msg, progress))
+            self._download_thread.start()
+            return
 
         # If no video downloaded, just apply the TBA info
         self._apply_tba_info(info)
+
+    def _prompt_video_download(self, title: str, header: str, default_url: str) -> tuple[str, str | None, str | None] | None:
+        """Show a dialog to enter a YouTube URL with optional time range.
+
+        Returns (url, start_time, end_time) or None if cancelled.
+        """
+        dlg = QDialog(self)
+        dlg.setWindowTitle(title)
+        form = QFormLayout(dlg)
+
+        form.addRow(QLabel(header))
+
+        url_edit = QLineEdit(default_url)
+        url_edit.setMinimumWidth(450)
+        form.addRow("YouTube URL:", url_edit)
+
+        start_edit = QLineEdit()
+        start_edit.setPlaceholderText("e.g. 1:30 (leave blank for start)")
+        form.addRow("Start time:", start_edit)
+
+        end_edit = QLineEdit()
+        end_edit.setPlaceholderText("e.g. 5:00 (leave blank for end)")
+        form.addRow("End time:", end_edit)
+
+        hint = QLabel("Time format: MM:SS or HH:MM:SS. Use to extract a match from a full livestream.")
+        hint.setStyleSheet("color: gray; font-size: 11px;")
+        form.addRow(hint)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(dlg.accept)
+        buttons.rejected.connect(dlg.reject)
+        form.addRow(buttons)
+
+        if not dlg.exec():
+            return None
+
+        url = url_edit.text().strip()
+        if not url:
+            return None
+
+        start_time = start_edit.text().strip() or None
+        end_time = end_edit.text().strip() or None
+        return url, start_time, end_time
 
     def _on_tba_download_done(self, path: str, info, progress: QProgressDialog):
         progress.close()
