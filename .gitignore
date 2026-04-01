@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
+downloads/
+*.mp4
+*.avi
+*.mkv
+*.mov
+*.csv
+.claude/
