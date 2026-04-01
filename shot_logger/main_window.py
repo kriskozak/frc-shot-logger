@@ -105,6 +105,8 @@ class MainWindow(QMainWindow):
         self._annotation_panel.timeline_dirty.connect(self._refresh_timeline)
         self._annotation_panel.match_changed.connect(lambda _: self._refresh_timeline())
         self._annotation_panel.team_changed.connect(lambda _: self._refresh_timeline())
+        self._annotation_panel.fetch_tba_requested.connect(self._fetch_tba)
+        self._annotation_panel.auto_detect_requested.connect(self._auto_detect_segments)
 
         outer.addLayout(center_layout, stretch=1)
         outer.addWidget(self._annotation_panel)
@@ -122,6 +124,11 @@ class MainWindow(QMainWindow):
         open_url.setShortcut(QKeySequence("Ctrl+U"))
         open_url.triggered.connect(self._open_url_dialog)
         file_menu.addAction(open_url)
+
+        open_tba = QAction("Open from &TBA Match...", self)
+        open_tba.setShortcut(QKeySequence("Ctrl+T"))
+        open_tba.triggered.connect(self._open_tba_dialog)
+        file_menu.addAction(open_tba)
 
         file_menu.addSeparator()
 
@@ -383,6 +390,260 @@ class MainWindow(QMainWindow):
             self._refresh_timeline()
         except Exception as e:
             QMessageBox.critical(self, "Load Error", f"Failed to load session:\n{e}")
+
+    # --- TBA Integration ---
+
+    def _get_tba_client(self):
+        from .tba_client import TBAClient, load_api_key, save_api_key
+        key = load_api_key()
+        if not key:
+            key, ok = QInputDialog.getText(
+                self, "TBA API Key",
+                "Enter your The Blue Alliance API key:\n"
+                "(Get one at thebluealliance.com/account)",
+            )
+            if not ok or not key.strip():
+                return None
+            save_api_key(key.strip())
+            key = key.strip()
+        return TBAClient(key)
+
+    def _apply_tba_info(self, match_info, match_id: str | None = None):
+        """Apply TBA match info to the model — create/update match, add teams, store scores."""
+        from .tba_client import TBAMatchInfo
+        info: TBAMatchInfo = match_info
+
+        mid = match_id or info.match_key
+        match = self._model.get_match_by_id(mid)
+        if match is None:
+            self._model.add_match(mid, self._current_frame)
+            match = self._model.get_match_by_id(mid)
+
+        match.tba_match_key = info.match_key
+        match.tba_info = {
+            "blue_auto": info.blue_auto_points,
+            "blue_teleop": info.blue_teleop_points,
+            "blue_total": info.blue_score,
+            "red_auto": info.red_auto_points,
+            "red_teleop": info.red_teleop_points,
+            "red_total": info.red_score,
+        }
+
+        for tn in info.blue_teams:
+            if tn not in match.teams:
+                self._model.add_team(mid, tn, "blue")
+        for tn in info.red_teams:
+            if tn not in match.teams:
+                self._model.add_team(mid, tn, "red")
+
+        self._annotation_panel.refresh_matches()
+        self._annotation_panel.refresh_teams()
+        self._annotation_panel.set_tba_info(match.tba_info)
+        self._annotation_panel._match_combo.setCurrentText(mid)
+
+    def _open_tba_dialog(self):
+        from .tba_client import parse_tba_url
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Open from TBA Match")
+        form = QFormLayout(dlg)
+
+        key_edit = QLineEdit()
+        key_edit.setPlaceholderText("e.g. 2026txman_qm7 or TBA match page URL")
+        key_edit.setMinimumWidth(450)
+        form.addRow("TBA match key or URL:", key_edit)
+
+        hint = QLabel("If the match has a linked video, it will be downloaded automatically.\nOtherwise you'll be prompted for a YouTube URL.")
+        hint.setStyleSheet("color: gray; font-size: 11px;")
+        form.addRow(hint)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(dlg.accept)
+        buttons.rejected.connect(dlg.reject)
+        form.addRow(buttons)
+
+        if not dlg.exec():
+            return
+
+        text = key_edit.text().strip()
+        if not text:
+            return
+
+        match_key = parse_tba_url(text)
+        if not match_key:
+            QMessageBox.warning(self, "Invalid Input", "Could not parse TBA match key from input.")
+            return
+
+        client = self._get_tba_client()
+        if not client:
+            return
+
+        try:
+            info = client.get_match(match_key)
+        except Exception as e:
+            QMessageBox.critical(self, "TBA Error", f"Failed to fetch match:\n{e}")
+            return
+
+        # Try to get video
+        if info.video_url:
+            reply = QMessageBox.question(
+                self, "Download Video?",
+                f"Found video for {match_key}:\n{info.video_url}\n\nDownload it?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            )
+            if reply == QMessageBox.StandardButton.Yes:
+                output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "downloads")
+                progress = QProgressDialog("Downloading video...", None, 0, 0, self)
+                progress.setWindowModality(Qt.WindowModality.WindowModal)
+                progress.setMinimumDuration(0)
+                progress.show()
+
+                self._tba_pending_info = info
+                self._download_thread = DownloadThread(info.video_url, output_dir)
+                self._download_thread.finished.connect(
+                    lambda path: self._on_tba_download_done(path, info, progress)
+                )
+                self._download_thread.error.connect(lambda msg: self._on_download_error(msg, progress))
+                self._download_thread.start()
+                return
+        else:
+            # No video — prompt for URL
+            url, ok = QInputDialog.getText(
+                self, "No Video Found",
+                f"No video linked on TBA for {match_key}.\nEnter a YouTube URL:",
+            )
+            if ok and url.strip():
+                output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "downloads")
+                progress = QProgressDialog("Downloading video...", None, 0, 0, self)
+                progress.setWindowModality(Qt.WindowModality.WindowModal)
+                progress.setMinimumDuration(0)
+                progress.show()
+
+                self._tba_pending_info = info
+                self._download_thread = DownloadThread(url.strip(), output_dir)
+                self._download_thread.finished.connect(
+                    lambda path: self._on_tba_download_done(path, info, progress)
+                )
+                self._download_thread.error.connect(lambda msg: self._on_download_error(msg, progress))
+                self._download_thread.start()
+                return
+
+        # If no video downloaded, just apply the TBA info
+        self._apply_tba_info(info)
+
+    def _on_tba_download_done(self, path: str, info, progress: QProgressDialog):
+        progress.close()
+        self._open_video(path, info.video_url or path)
+        self._apply_tba_info(info)
+
+    def _fetch_tba(self):
+        """Fetch TBA data for the current match (using match ID to guess the TBA key)."""
+        from .tba_client import parse_tba_url
+
+        mid = self._annotation_panel._current_match_id()
+        if not mid:
+            QMessageBox.warning(self, "No Match", "Select or create a match first.")
+            return
+
+        match = self._model.get_match_by_id(mid)
+        default_key = match.tba_match_key if match else ""
+
+        key_text, ok = QInputDialog.getText(
+            self, "Fetch from TBA",
+            "TBA match key or URL:",
+            text=default_key,
+        )
+        if not ok or not key_text.strip():
+            return
+
+        match_key = parse_tba_url(key_text.strip())
+        if not match_key:
+            match_key = key_text.strip()
+
+        client = self._get_tba_client()
+        if not client:
+            return
+
+        try:
+            info = client.get_match(match_key)
+        except Exception as e:
+            QMessageBox.critical(self, "TBA Error", f"Failed to fetch match:\n{e}")
+            return
+
+        self._apply_tba_info(info, match_id=mid)
+        QMessageBox.information(
+            self, "TBA Data Loaded",
+            f"Loaded data for {match_key}:\n"
+            f"Blue ({', '.join(str(t) for t in info.blue_teams)}): {info.blue_score}\n"
+            f"Red ({', '.join(str(t) for t in info.red_teams)}): {info.red_score}",
+        )
+
+    # --- Auto-Detect Segments ---
+
+    def _auto_detect_segments(self):
+        if not self._engine.is_open:
+            QMessageBox.warning(self, "No Video", "Open a video first.")
+            return
+
+        mid = self._annotation_panel._current_match_id()
+        if not mid:
+            QMessageBox.warning(self, "No Match", "Select or create a match first.")
+            return
+
+        reply = QMessageBox.question(
+            self, "Auto-Detect Segments",
+            "This will scan the video overlay to detect segment boundaries and scores.\n"
+            "It may take a minute. Existing segments for this match will be replaced.\n\nContinue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+
+        progress = QProgressDialog("Detecting segments...", "Cancel", 0, 100, self)
+        progress.setWindowModality(Qt.WindowModality.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.show()
+
+        def on_progress(current, total):
+            if total > 0:
+                progress.setValue(int(current / total * 100))
+            from PyQt6.QtWidgets import QApplication
+            QApplication.processEvents()
+
+        from .overlay_reader import auto_detect_segments
+        segs, frame_scores = auto_detect_segments(
+            self._engine.file_path,
+            self._engine.fps,
+            self._engine.total_frames,
+            sample_interval_frames=max(1, int(self._engine.fps // 2)),
+            progress_callback=on_progress,
+        )
+
+        progress.close()
+
+        if not segs:
+            QMessageBox.information(self, "No Segments", "Could not detect any segments.")
+            return
+
+        # Apply detected segments to the match
+        match = self._model.get_match_by_id(mid)
+        match.segment_ranges = segs
+
+        # Store frame scores
+        self._model.frame_scores.update(frame_scores)
+
+        self._annotation_panel.refresh_matches()
+        self._refresh_timeline()
+        self._annotation_panel.set_current_frame(self._current_frame)
+
+        seg_summary = "\n".join(f"  {seg} @ frame {fn}" for fn, seg in segs)
+        QMessageBox.information(
+            self, "Segments Detected",
+            f"Detected {len(segs)} segments:\n{seg_summary}\n\n"
+            f"Scores read for {len(frame_scores)} frames.",
+        )
 
     # --- Plotting ---
 

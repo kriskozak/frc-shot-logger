@@ -66,6 +66,8 @@ class AnnotationPanel(QWidget):
     save_requested = pyqtSignal()
     plot_requested = pyqtSignal()
     timeline_dirty = pyqtSignal()  # emitted when segments/categories change
+    fetch_tba_requested = pyqtSignal()
+    auto_detect_requested = pyqtSignal()
 
     def __init__(self, model: AnnotationModel, parent=None):
         super().__init__(parent)
@@ -85,6 +87,25 @@ class AnnotationPanel(QWidget):
         mg_layout.addWidget(self._match_combo)
         mg_layout.addWidget(btn_add_match)
         layout.addWidget(match_group)
+
+        # --- Match Info (TBA) ---
+        info_group = QGroupBox("Match Info")
+        info_layout = QVBoxLayout(info_group)
+        btn_row = QHBoxLayout()
+        btn_fetch_tba = QPushButton("Fetch from TBA")
+        btn_fetch_tba.clicked.connect(self.fetch_tba_requested.emit)
+        btn_auto_detect = QPushButton("Auto-Detect Segments")
+        btn_auto_detect.clicked.connect(self.auto_detect_requested.emit)
+        btn_row.addWidget(btn_fetch_tba)
+        btn_row.addWidget(btn_auto_detect)
+        info_layout.addLayout(btn_row)
+        self._tba_blue_label = QLabel("Blue: --")
+        self._tba_red_label = QLabel("Red: --")
+        self._tba_blue_label.setStyleSheet("color: #1565C0; font-size: 11px;")
+        self._tba_red_label.setStyleSheet("color: #C62828; font-size: 11px;")
+        info_layout.addWidget(self._tba_blue_label)
+        info_layout.addWidget(self._tba_red_label)
+        layout.addWidget(info_group)
 
         # --- Segment ---
         seg_group = QGroupBox("Segment")
@@ -179,6 +200,17 @@ class AnnotationPanel(QWidget):
 
     def set_save_time(self, text: str):
         self._save_label.setText(f"Last saved: {text}")
+
+    def set_tba_info(self, tba_info: dict):
+        """Display TBA match scores. tba_info has keys like blue_auto, blue_teleop, blue_total, etc."""
+        ba = tba_info.get("blue_auto", "?")
+        bt = tba_info.get("blue_teleop", "?")
+        bs = tba_info.get("blue_total", "?")
+        ra = tba_info.get("red_auto", "?")
+        rt = tba_info.get("red_teleop", "?")
+        rs = tba_info.get("red_total", "?")
+        self._tba_blue_label.setText(f"Blue: Auto {ba} | Teleop {bt} | Total {bs}")
+        self._tba_red_label.setText(f"Red: Auto {ra} | Teleop {rt} | Total {rs}")
 
     def refresh_matches(self):
         self._match_combo.blockSignals(True)
@@ -350,6 +382,13 @@ class AnnotationPanel(QWidget):
     def _on_match_selected(self, text: str):
         self.refresh_teams()
         self._update_count_buttons()
+        # Update TBA info display
+        match = self._current_match()
+        if match and match.tba_info:
+            self.set_tba_info(match.tba_info)
+        else:
+            self._tba_blue_label.setText("Blue: --")
+            self._tba_red_label.setText("Red: --")
         if text:
             self.match_changed.emit(text)
 

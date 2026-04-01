@@ -22,6 +22,8 @@ class MatchData:
     teams: dict[int, TeamData] = field(default_factory=dict)
     segment_ranges: list[tuple[int, str]] = field(default_factory=list)
     won_auto: dict[str, bool] = field(default_factory=lambda: {"blue": False, "red": False})
+    tba_match_key: str = ""
+    tba_info: dict = field(default_factory=dict)  # cached TBA scores
 
 
 @dataclass
@@ -31,6 +33,7 @@ class AnnotationModel:
     fps: float = 30.0
     total_frames: int = 0
     matches: list[MatchData] = field(default_factory=list)
+    frame_scores: dict[int, tuple[int | None, int | None]] = field(default_factory=dict)
 
     # --- Match operations ---
 
@@ -236,20 +239,32 @@ class AnnotationModel:
                     },
                 }
                 alliances[td.alliance]["teams"][str(tn)] = team_obj
-            matches[m.match_id] = {
+            match_obj: dict = {
                 "start_frame": m.start_frame,
                 "segment_ranges": [
                     {"start_frame": f, "segment": s} for f, s in m.segment_ranges
                 ],
                 "alliances": alliances,
             }
-        return {
+            if m.tba_match_key:
+                match_obj["tba_match_key"] = m.tba_match_key
+            if m.tba_info:
+                match_obj["tba_info"] = m.tba_info
+            matches[m.match_id] = match_obj
+
+        frame_scores_json = {
+            str(f): [b, r] for f, (b, r) in sorted(self.frame_scores.items())
+        }
+        result: dict = {
             "video_source": self.video_source,
             "video_file": self.video_file,
             "fps": self.fps,
             "total_frames": self.total_frames,
             "matches": matches,
         }
+        if frame_scores_json:
+            result["frame_scores"] = frame_scores_json
+        return result
 
     @classmethod
     def from_json(cls, data: dict) -> AnnotationModel:
@@ -262,6 +277,8 @@ class AnnotationModel:
 
         for mid, mdata in data.get("matches", {}).items():
             m = MatchData(match_id=mid, start_frame=mdata["start_frame"])
+            m.tba_match_key = mdata.get("tba_match_key", "")
+            m.tba_info = mdata.get("tba_info", {})
             for sr in mdata.get("segment_ranges", []):
                 m.segment_ranges.append((sr["start_frame"], sr["segment"]))
             m.segment_ranges.sort(key=lambda x: x[0])
@@ -281,6 +298,10 @@ class AnnotationModel:
                     m.teams[tn] = td
             model.matches.append(m)
         model.matches.sort(key=lambda x: x.start_frame)
+
+        for f_str, pair in data.get("frame_scores", {}).items():
+            model.frame_scores[int(f_str)] = (pair[0], pair[1])
+
         return model
 
     def save(self, path: str):
