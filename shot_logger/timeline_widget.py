@@ -62,10 +62,49 @@ class TimelineWidget(QWidget):
         self.update()
 
     def set_scores(self, frame_scores: dict[int, tuple[int | None, int | None]]):
-        """Set per-frame score data for the sparkline."""
-        self._score_points = sorted(
+        """Set per-frame score data for the sparkline.
+
+        Filters out OCR misreads by clamping to the last valid score — scores
+        should be monotonically non-decreasing, so any value above the final
+        known score is replaced with the previous valid reading.
+        """
+        raw = sorted(
             (f, b, r) for f, (b, r) in frame_scores.items()
         )
+        if not raw:
+            self._score_points = []
+            self.update()
+            return
+
+        # Find the final valid score for each alliance (last non-None)
+        final_blue = None
+        final_red = None
+        for _, b, r in reversed(raw):
+            if final_blue is None and b is not None:
+                final_blue = b
+            if final_red is None and r is not None:
+                final_red = r
+            if final_blue is not None and final_red is not None:
+                break
+
+        # Filter: replace any value exceeding the final score with previous valid
+        cleaned: list[tuple[int, int | None, int | None]] = []
+        prev_b: int | None = None
+        prev_r: int | None = None
+        for f, b, r in raw:
+            if b is not None:
+                if final_blue is not None and b > final_blue:
+                    b = prev_b
+                else:
+                    prev_b = b
+            if r is not None:
+                if final_red is not None and r > final_red:
+                    r = prev_r
+                else:
+                    prev_r = r
+            cleaned.append((f, b, r))
+
+        self._score_points = cleaned
         self.update()
 
     def set_current_frame(self, frame: int):

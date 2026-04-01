@@ -540,7 +540,11 @@ class MainWindow(QMainWindow):
         self._apply_tba_info(info)
 
     def _fetch_tba(self):
-        """Fetch TBA data for the current match (using match ID to guess the TBA key)."""
+        """Fetch TBA data for the current match.
+
+        If the match already has a tba_match_key, re-fetches silently without prompting.
+        Otherwise asks for a key/URL.
+        """
         from .tba_client import parse_tba_url
 
         mid = self._annotation_panel._current_match_id()
@@ -549,19 +553,22 @@ class MainWindow(QMainWindow):
             return
 
         match = self._model.get_match_by_id(mid)
-        default_key = match.tba_match_key if match else ""
+        existing_key = match.tba_match_key if match else ""
 
-        key_text, ok = QInputDialog.getText(
-            self, "Fetch from TBA",
-            "TBA match key or URL:",
-            text=default_key,
-        )
-        if not ok or not key_text.strip():
-            return
-
-        match_key = parse_tba_url(key_text.strip())
-        if not match_key:
-            match_key = key_text.strip()
+        if existing_key:
+            # Already have a key — just re-fetch scores silently
+            match_key = existing_key
+        else:
+            key_text, ok = QInputDialog.getText(
+                self, "Fetch from TBA",
+                "TBA match key or URL:",
+                text="",
+            )
+            if not ok or not key_text.strip():
+                return
+            match_key = parse_tba_url(key_text.strip())
+            if not match_key:
+                match_key = key_text.strip()
 
         client = self._get_tba_client()
         if not client:
