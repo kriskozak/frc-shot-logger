@@ -1,31 +1,8 @@
 # FRC Video Analysis Tools
 
-A suite of tools for analyzing FIRST Robotics Competition (FRC) match videos. Includes both an automated ball-shot detector and a manual frame-by-frame annotation GUI.
+A tool for analyzing FIRST Robotics Competition (FRC) match videos through manual frame-by-frame annotation.
 
-## Components
-
-### 1. Automated Analysis (`analyze.py`)
-
-Automatically detects ball shots in FRC match video using OpenCV-based HSV color filtering, contour detection, and ball tracking. Attributes shots to field zones and logs results to CSV.
-
-```bash
-python analyze.py <youtube_url_or_video_file> [options]
-
-# Examples
-python analyze.py https://www.youtube.com/watch?v=XXXX
-python analyze.py match_video.mp4 --preview
-python analyze.py match_video.mp4 --calibrate
-```
-
-**Options:**
-- `--calibrate` — Open interactive HSV calibration tool
-- `--preview` — Show live preview window during analysis
-- `-o DIR` — Output directory
-- `--output-csv FILE` — Output CSV filename
-
-Configuration is in `config.py` (HSV ranges, shot detection thresholds, field zones).
-
-### 2. Manual Shot Logger (`shot_logger/`)
+## Manual Shot Logger (`shot_logger/`)
 
 A PyQt6-based GUI for manually reviewing FRC match video frame-by-frame and recording shot counts per team.
 
@@ -59,7 +36,7 @@ python -m shot_logger
 | Ctrl+S | Save session |
 | Ctrl+L | Load session |
 
-### 3. Shot Visualization (`shot_logger/visualize.py`)
+## Shot Visualization (`shot_logger/visualize.py`)
 
 Generates publication-quality plots from annotation JSON files.
 

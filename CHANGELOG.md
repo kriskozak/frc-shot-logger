@@ -4,13 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
-### Added — Automated Analysis
-- `analyze.py`: Automated ball-shot detection using OpenCV HSV filtering, contour detection, and ball tracking
-- `config.py`: Configurable detection parameters (HSV ranges, shot velocity thresholds, field zones)
-- Interactive HSV calibration tool (`--calibrate` flag)
-- Live preview mode (`--preview` flag)
-- CSV output with shot timestamps, zones, and velocities
-- YouTube video download via yt-dlp
+### Removed
+- `analyze.py` and `config.py`: Automated ball-shot detection (replaced by manual annotation workflow)
 
 ### Added — Manual Shot Logger GUI
 - **Core GUI** (`shot_logger/`): PyQt6-based frame-by-frame video annotation tool
