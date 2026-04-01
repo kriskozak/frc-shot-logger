@@ -222,6 +222,7 @@ class MainWindow(QMainWindow):
             match_start_frame=match.start_frame,
             match_end_frame=match_end,
         )
+        self._timeline.set_scores(self._model.frame_scores)
         self._timeline.set_current_frame(self._current_frame)
 
     # --- File operations ---

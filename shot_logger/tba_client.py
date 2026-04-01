@@ -53,6 +53,33 @@ def parse_tba_url(url: str) -> str | None:
     return None
 
 
+def _extract_points(score_breakdown: dict, phase: str) -> int:
+    """Extract auto or teleop points from a score breakdown dict.
+
+    Handles multiple FRC game formats:
+    - 2026 Reefscape: hubScore.autoPoints / hubScore.teleopPoints
+    - 2025 and others: totalAutoPoints / totalTeleopPoints or autoPoints / teleopPoints
+    """
+    # 2026 game: points are in the hubScore sub-dict
+    hub = score_breakdown.get("hubScore")
+    if isinstance(hub, dict):
+        key = f"{phase}Points"
+        if key in hub:
+            return hub[key]
+
+    # Try totalAutoPoints / totalTeleopPoints (2026 top-level)
+    total_key = f"total{phase.capitalize()}Points"
+    if total_key in score_breakdown:
+        return score_breakdown[total_key]
+
+    # Try autoPoints / teleopPoints (generic)
+    simple_key = f"{phase}Points"
+    if simple_key in score_breakdown:
+        return score_breakdown[simple_key]
+
+    return 0
+
+
 class TBAClient:
     def __init__(self, api_key: str):
         self._session = requests.Session()
@@ -73,16 +100,15 @@ class TBAClient:
         def team_nums(team_keys: list[str]) -> list[int]:
             return [int(k.replace("frc", "")) for k in team_keys]
 
-        # Score breakdown varies by year; try common fields
+        # Score breakdown varies by year/game
         sb = data.get("score_breakdown") or {}
         blue_sb = sb.get("blue", {})
         red_sb = sb.get("red", {})
 
-        # Try year-agnostic field names, fall back to 0
-        blue_auto = blue_sb.get("autoPoints", blue_sb.get("auto_points", 0))
-        red_auto = red_sb.get("autoPoints", red_sb.get("auto_points", 0))
-        blue_teleop = blue_sb.get("teleopPoints", blue_sb.get("teleop_points", 0))
-        red_teleop = red_sb.get("teleopPoints", red_sb.get("teleop_points", 0))
+        blue_auto = _extract_points(blue_sb, "auto")
+        red_auto = _extract_points(red_sb, "auto")
+        blue_teleop = _extract_points(blue_sb, "teleop")
+        red_teleop = _extract_points(red_sb, "teleop")
 
         # Extract video URL (prefer YouTube)
         video_url = None
