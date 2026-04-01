@@ -21,14 +21,14 @@ import pytesseract
 # Region definitions as (x1_frac, x2_frac, y1_frac, y2_frac) of frame dimensions.
 # Tuned for ~1280x716 FRC livestream overlay.
 
-# Narrow center for dark-pixel detection (icon vs empty)
-INDICATOR_NARROW = (0.465, 0.535, 0.080, 0.120)
-# Tighter indicator for OCR — excludes left blue bar edge that confuses Tesseract
-INDICATOR_OCR = (0.45, 0.535, 0.080, 0.120)
+# Center indicator for dark-pixel detection (icon vs empty)
+INDICATOR_NARROW = (0.475, 0.518, 0.070, 0.134)
+# Wider region for OCR of "X/6" text (needs full text width)
+INDICATOR_OCR = (0.447, 0.502, 0.078, 0.124)
 # Blue total score (white text on blue bg)
-BLUE_SCORE_REGION = (0.32, 0.40, 0.138, 0.190)
+BLUE_SCORE_REGION = (0.348, 0.405, 0.145, 0.222)
 # Red total score (white text on red bg)
-RED_SCORE_REGION = (0.59, 0.67, 0.138, 0.190)
+RED_SCORE_REGION = (0.591, 0.650, 0.145, 0.221)
 
 SEGMENT_MAP = {
     1: "transition",
