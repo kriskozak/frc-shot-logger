@@ -4,7 +4,7 @@ import bisect
 
 from PyQt6.QtCore import Qt, QRect, QPoint
 from PyQt6.QtGui import QColor, QPainter, QPen, QFont, QPainterPath, QPolygonF
-from PyQt6.QtWidgets import QWidget, QSizePolicy, QToolTip
+from PyQt6.QtWidgets import QWidget, QSizePolicy
 
 SEGMENT_COLORS = {
     "auto": QColor("#4CAF50"),
@@ -44,6 +44,7 @@ class TimelineWidget(QWidget):
         # frame_scores: sorted list of (frame, blue_score, red_score)
         self._score_points: list[tuple[int, int | None, int | None]] = []
         self._hover_x: int | None = None
+        self._hover_text: str | None = None
 
     def set_data(
         self,
@@ -81,17 +82,18 @@ class TimelineWidget(QWidget):
 
     def mouseMoveEvent(self, event):
         self._hover_x = event.position().x()
-        self.update()
         if self._score_points and self._total_frames > 0:
             frame = self._x_to_frame(int(self._hover_x))
             blue, red = self._score_at_frame(frame)
             if blue is not None or red is not None:
                 b = str(blue) if blue is not None else "?"
                 r = str(red) if red is not None else "?"
-                QToolTip.showText(
-                    self.mapToGlobal(QPoint(int(self._hover_x), 0)),
-                    f"Frame {frame}\nBlue: {b}  Red: {r}",
-                )
+                self._hover_text = f"F{frame}  B:{b}  R:{r}"
+            else:
+                self._hover_text = None
+        else:
+            self._hover_text = None
+        self.update()
         super().mouseMoveEvent(event)
 
     def leaveEvent(self, event):
@@ -169,11 +171,24 @@ class TimelineWidget(QWidget):
         painter.setPen(pen)
         painter.drawLine(x, 0, x, h)
 
-        # Draw hover indicator
+        # Draw hover indicator with inline label
         if self._hover_x is not None and has_scores:
+            hx = int(self._hover_x)
             pen = QPen(QColor(255, 255, 255, 120), 1, Qt.PenStyle.DashLine)
             painter.setPen(pen)
-            painter.drawLine(int(self._hover_x), spark_y, int(self._hover_x), spark_y + spark_h)
+            painter.drawLine(hx, spark_y, hx, spark_y + spark_h)
+            if self._hover_text:
+                tip_font = QFont()
+                tip_font.setPointSize(7)
+                painter.setFont(tip_font)
+                fm = painter.fontMetrics()
+                tw = fm.horizontalAdvance(self._hover_text) + 8
+                th = fm.height() + 4
+                tx = min(hx + 4, w - tw - 2)
+                ty = spark_y + 2
+                painter.fillRect(QRect(tx, ty, tw, th), QColor(0, 0, 0, 180))
+                painter.setPen(QColor("white"))
+                painter.drawText(QRect(tx + 4, ty + 2, tw, th), Qt.AlignmentFlag.AlignLeft, self._hover_text)
 
         painter.end()
 
