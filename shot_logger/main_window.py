@@ -328,6 +328,11 @@ class MainWindow(QMainWindow):
         self._controls.set_video_info(self._engine.total_frames, self._engine.fps)
         self._annotation_panel.refresh_matches()
         self._annotation_panel.refresh_teams()
+        # Restore TBA info display if saved in session
+        mid = self._annotation_panel._current_match_id()
+        match = self._model.get_match_by_id(mid) if mid else None
+        if match and match.tba_info:
+            self._annotation_panel.set_tba_info(match.tba_info)
 
         self.setWindowTitle(f"FRC Shot Logger - {os.path.basename(path)}")
         self._on_frame_requested(0)
@@ -388,6 +393,11 @@ class MainWindow(QMainWindow):
 
             self._annotation_panel.refresh_matches()
             self._annotation_panel.refresh_teams()
+            # Restore TBA info display if saved in session
+            mid = self._annotation_panel._current_match_id()
+            match = self._model.get_match_by_id(mid) if mid else None
+            if match and match.tba_info:
+                self._annotation_panel.set_tba_info(match.tba_info)
             self._refresh_timeline()
         except Exception as e:
             QMessageBox.critical(self, "Load Error", f"Failed to load session:\n{e}")
