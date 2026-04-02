@@ -101,18 +101,73 @@ Annotations are saved as JSON with this structure:
 
 ## Installation
 
+### Prerequisites
+
+The following must be installed before setting up the project:
+
+- **Python 3.10+** — [python.org/downloads](https://www.python.org/downloads/)
+- **ffmpeg** — Required by yt-dlp for merging audio/video streams
+- **Tesseract OCR** — Required for auto-detecting match segments from video overlay
+
+### Linux (Ubuntu/Debian)
+
 ```bash
-python -m venv venv
+sudo apt install ffmpeg tesseract-ocr
+git clone <repo-url> && cd video_analysis_code
+python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
+python -m shot_logger
 ```
 
-### Dependencies
+### macOS
+
+Install prerequisites via [Homebrew](https://brew.sh/):
+
+```bash
+brew install ffmpeg tesseract
+git clone <repo-url> && cd video_analysis_code
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+python -m shot_logger
+```
+
+### Windows
+
+1. Install **ffmpeg**: Download from [gyan.dev/ffmpeg](https://www.gyan.dev/ffmpeg/builds/) (get the "essentials" build), extract, and add the `bin` folder to your system PATH.
+
+2. Install **Tesseract OCR**: Download the installer from [github.com/UB-Mannheim/tesseract](https://github.com/UB-Mannheim/tesseract/wiki) and run it. Note the install path (default: `C:\Program Files\Tesseract-OCR`). Add this path to your system PATH, or set the environment variable:
+   ```
+   set TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
+   ```
+
+3. Set up the project:
+   ```
+   git clone <repo-url>
+   cd video_analysis_code
+   python -m venv venv
+   venv\Scripts\activate
+   pip install -r requirements.txt
+   python -m shot_logger
+   ```
+
+### Verify Installation
+
+After installation, verify the dependencies are available:
+
+```bash
+python -c "import cv2, PyQt6, matplotlib, pytesseract; print('Python packages OK')"
+ffmpeg -version
+tesseract --version
+```
+
+### Python Dependencies
 
 - `opencv-python` >= 4.8.0 — Video frame extraction
 - `numpy` >= 1.24.0
 - `yt-dlp` >= 2024.1.0 — YouTube video download
 - `PyQt6` >= 6.5.0 — GUI framework
 - `matplotlib` >= 3.7.0 — Shot visualization plots
-
-System requirement: `ffmpeg` (used by yt-dlp for merging audio/video streams).
+- `pytesseract` >= 0.3.10 — OCR for overlay reading
+- `requests` >= 2.28.0 — The Blue Alliance API client
